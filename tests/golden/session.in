@@ -1,0 +1,37 @@
+help
+add 200 6 call
+add 190 3 put
+add 210 12 call
+chain
+buy TSLA200C6M 15.25 5
+sell TSLA200C6M 15.20 3
+sell TSLA200C6M 15.30 4
+buy TSLA200C6M 15.40 6
+book TSLA200C6M
+buy TSLA190P3M 4.10 10
+sell TSLA190P3M 4.30 5
+book TSLA190P3M
+cancel 6
+cancel 6
+cancel 9999
+cancel 5
+chain
+spot 210
+chain
+buy TSLA190P3M 4.31 2
+sell TSLA190P3M 4.20 7
+trades
+trades TSLA200C6M
+trades NOPE
+book NOPE
+buy NOPE 1 1
+add 200 x call
+add 200 6 straddle
+buy TSLA200C6M abc 1
+buy TSLA200C6M 1 2.5
+plot TSLA210C12M
+plot TSLA200C6M
+frobnicate
+add 200 6
+spot
+Q

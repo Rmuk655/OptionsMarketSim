@@ -1,0 +1,126 @@
+
+  Options Market Simulator — TSLA
+  Spot=$200.00  σ=35%  r=5%
+  Type 'help' for commands.
+
+>>> 
+Commands
+────────
+  add  <strike> <expiry_months> <call|put>   Add a new contract
+  buy  <symbol>  <price>  <qty>              Submit a buy  limit order
+  sell <symbol>  <price>  <qty>              Submit a sell limit order
+  cancel <order_id>                          Cancel an open order
+  book <symbol>                              Show order book depth
+  chain                                      Show full option chain
+  spot <price>                               Update underlying spot price
+  plot <symbol>                              Plot session analytics
+  trades [symbol]                            List all trades
+  help                                       Show this message
+  quit                                       Exit
+
+Example session
+───────────────
+  add 100 12 call          → lists contract AAPL100C12M
+  buy  AAPL100C12M 10.50 5
+  sell AAPL100C12M 10.45 3
+  book AAPL100C12M
+  plot AAPL100C12M
+
+>>>   Added TSLA200C6M  FV=$22.021
+>>>   Added TSLA190P3M  FV=$8.220
+>>>   Added TSLA210C12M  FV=$27.888
+>>> 
+════════════════════════════════════════════════════════════════════
+  OPTION CHAIN — TSLA  Spot=$200.00  σ=35%  r=5%
+════════════════════════════════════════════════════════════════════
+  SYMBOL                FV     BID     ASK  SPREAD   DELTA    THETA
+  ──────────────── ─────── ─────── ─────── ─────── ─────── ────────
+  TSLA200C6M       $22.021     ---     ---     ---  +0.589 -0.06595
+  TSLA190P3M       $ 8.220     ---     ---     ---  -0.326 -0.05922
+  TSLA210C12M      $27.888     ---     ---     ---  +0.571 -0.04950
+════════════════════════════════════════════════════════════════════
+>>> >>>   ✓ TRADE  3x TSLA200C6M @ $15.250  FV=$22.021  edge=-6.771  IV=22.7%
+>>> >>>   ✓ TRADE  4x TSLA200C6M @ $15.300  FV=$22.021  edge=-6.721  IV=22.8%
+>>> 
+────────────────────────────────────────────────────
+  TSLA200C6M  |  Spot=$200.00  Fair Value=$22.021  σ=35%
+  Δ=+0.589  Γ=0.0079  θ=-0.0659/day  ν=0.5501/1%
+────────────────────────────────────────────────────
+   ASK QTY     PRICE    vs FV
+  ────────  ────────  ───────
+         2    15.400   -6.621
+         2    15.250   -6.771
+   BID QTY     PRICE    vs FV
+
+  Last trade: 4x @ $15.300  (edge vs FV: -6.721)
+  Total trades: 2  Total volume: 7
+────────────────────────────────────────────────────
+>>> >>> >>> 
+────────────────────────────────────────────────────
+  TSLA190P3M  |  Spot=$200.00  Fair Value=$8.220  σ=35%
+  Δ=-0.326  Γ=0.0103  θ=-0.0592/day  ν=0.3602/1%
+────────────────────────────────────────────────────
+   ASK QTY     PRICE    vs FV
+  ────────  ────────  ───────
+         5     4.300   -3.920
+              SPREAD    0.200
+        10     4.100   -4.120
+   BID QTY     PRICE    vs FV
+  Total trades: 0  Total volume: 0
+────────────────────────────────────────────────────
+>>>   Cancelled order #6
+>>>   Order #6 not found or already filled.
+>>>   Order #9999 not found or already filled.
+>>>   Cancelled order #5
+>>> 
+════════════════════════════════════════════════════════════════════
+  OPTION CHAIN — TSLA  Spot=$200.00  σ=35%  r=5%
+════════════════════════════════════════════════════════════════════
+  SYMBOL                FV     BID     ASK  SPREAD   DELTA    THETA
+  ──────────────── ─────── ─────── ─────── ─────── ─────── ────────
+  TSLA200C6M       $22.021 $15.400     ---     ---  +0.589 -0.06595
+  TSLA190P3M       $ 8.220     ---     ---     ---  -0.326 -0.05922
+  TSLA210C12M      $27.888     ---     ---     ---  +0.571 -0.04950
+════════════════════════════════════════════════════════════════════
+>>>   Spot updated → $210.00
+>>> 
+════════════════════════════════════════════════════════════════════
+  OPTION CHAIN — TSLA  Spot=$210.00  σ=35%  r=5%
+════════════════════════════════════════════════════════════════════
+  SYMBOL                FV     BID     ASK  SPREAD   DELTA    THETA
+  ──────────────── ─────── ─────── ─────── ─────── ─────── ────────
+  TSLA200C6M       $28.290 $15.400     ---     ---  +0.663 -0.06725
+  TSLA190P3M       $ 5.446     ---     ---     ---  -0.233 -0.05421
+  TSLA210C12M      $33.870     ---     ---     ---  +0.625 -0.05155
+════════════════════════════════════════════════════════════════════
+>>> >>>   ✓ TRADE  2x TSLA190P3M @ $4.310  FV=$5.446  edge=-1.136  IV=31.4%
+>>> 
+  Trades for TSLA200C6M:
+    #1×#2  3x @ $15.250  FV=$22.021  edge=-6.7709
+    #4×#3  4x @ $15.300  FV=$22.021  edge=-6.7209
+
+  Trades for TSLA190P3M:
+    #7×#8  2x @ $4.310  FV=$5.446  edge=-1.1359
+>>> 
+  Trades for TSLA200C6M:
+    #1×#2  3x @ $15.250  FV=$22.021  edge=-6.7709
+    #4×#3  4x @ $15.300  FV=$22.021  edge=-6.7209
+>>> 
+  Trades for TSLA200C6M:
+    #1×#2  3x @ $15.250  FV=$22.021  edge=-6.7709
+    #4×#3  4x @ $15.300  FV=$22.021  edge=-6.7209
+
+  Trades for TSLA190P3M:
+    #7×#8  2x @ $4.310  FV=$5.446  edge=-1.1359
+>>>   [!] Unknown contract: NOPE
+>>>   [!] Unknown contract: NOPE
+>>>   [!] Invalid argument: could not convert string to float: 'x'  (type 'help')
+>>>   [!] Invalid argument: option type must be 'call' or 'put', got 'straddle'  (type 'help')
+>>>   [!] Invalid argument: could not convert string to float: 'abc'  (type 'help')
+>>>   [!] Invalid argument: invalid literal for int() with base 10: '2.5'  (type 'help')
+>>>   No trades to plot.
+>>>   Saved: market_analytics.svg
+>>>   Unknown command: 'frobnicate'  (type 'help')
+>>>   Unknown command: 'add 200 6'  (type 'help')
+>>>   Unknown command: 'spot'  (type 'help')
+>>>   Goodbye.
