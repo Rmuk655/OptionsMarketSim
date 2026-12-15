@@ -1,88 +1,22 @@
 // Latency / throughput benchmark over a seeded random order stream.
+// Single-threaded. See bench_spsc.cpp for the threaded pipeline.
 // usage: oms_bench [n_ops=2000000] [warmup=200000] [seed=1]
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
-#include <string>
 #include <vector>
 
-#include "oms/order_book.hpp"
+#include "stream.hpp"
 
 #ifndef OMS_BUILD_FLAGS
 #define OMS_BUILD_FLAGS "unknown"
 #endif
 
 using namespace oms;
+using namespace oms::bench;
 using Clock = std::chrono::steady_clock;
-
-namespace {
-
-struct Rng {  // xorshift64*
-    std::uint64_t s;
-    explicit Rng(std::uint64_t seed) : s(seed * 0x9E3779B97F4A7C15ull + 1) {}
-    std::uint64_t next() {
-        s ^= s >> 12; s ^= s << 25; s ^= s >> 27;
-        return s * 0x2545F4914F6CDD1Dull;
-    }
-    std::uint32_t below(std::uint32_t n) { return std::uint32_t((next() >> 33) % n); }
-};
-
-enum class Op : std::uint8_t { Limit, Cancel, Market };
-struct Event { Op op; Side side; Price price; Qty qty; OrderId id; };
-
-constexpr Price kMid = 10000;
-
-// 65% limit, 30% cancel (random earlier id; many already filled), 5% market.
-std::vector<Event> make_stream(std::size_t n, std::uint64_t seed, OrderId& issued) {
-    Rng rng(seed);
-    std::vector<Event> ev;
-    ev.reserve(n);
-    for (std::size_t i = 0; i < n; ++i) {
-        std::uint32_t r = rng.below(100);
-        if (r < 30 && issued > 0) {
-            ev.push_back({Op::Cancel, Side::Buy, 0, 0, 1 + rng.below(issued)});
-        } else if (r >= 95) {
-            ev.push_back({Op::Market, rng.below(2) ? Side::Buy : Side::Sell, 0, 1 + rng.below(20), 0});
-            ++issued;
-        } else {
-            // triangular price spread around the mid: sum of two uniforms in [0,50)
-            Price p = kMid + Price(rng.below(50)) + Price(rng.below(50)) - 49;
-            ev.push_back({Op::Limit, rng.below(2) ? Side::Buy : Side::Sell, p, 1 + rng.below(20), 0});
-            ++issued;
-        }
-    }
-    return ev;
-}
-
-struct Counters { std::uint64_t fills = 0, cancel_hit = 0, cancels = 0; };
-
-template <bool Timed>
-inline void apply(OrderBook& b, const Event& e, Counters& c) {
-    auto sink = [&c](const Fill&) { ++c.fills; };
-    switch (e.op) {
-        case Op::Limit:  b.limit(e.side, e.price, e.qty, 0, sink); break;
-        case Op::Market: b.market(e.side, e.qty, 0, sink); break;
-        case Op::Cancel: ++c.cancels; c.cancel_hit += b.cancel(e.id); break;
-    }
-}
-
-std::string cpu_model() {
-    std::ifstream f("/proc/cpuinfo");
-    std::string line;
-    while (std::getline(f, line))
-        if (line.rfind("model name", 0) == 0) return line.substr(line.find(':') + 2);
-    return "unknown";
-}
-
-double pct(const std::vector<std::uint32_t>& sorted, double p) {
-    std::size_t i = std::size_t(p / 100.0 * double(sorted.size() - 1) + 0.5);
-    return sorted[i];
-}
-
-}  // namespace
 
 int main(int argc, char** argv) {
     std::size_t n = argc > 1 ? std::strtoull(argv[1], nullptr, 10) : 2000000;
@@ -108,11 +42,11 @@ int main(int argc, char** argv) {
     // ---- per-order latency pass
     OrderBook b1(cfg);
     Counters c1;
-    for (const Event& e : warm_ev) apply<false>(b1, e, c1);
+    for (const Event& e : warm_ev) apply(b1, e, c1);
     std::vector<std::uint32_t> lat(n);
     for (std::size_t i = 0; i < n; ++i) {
         auto t0 = Clock::now();
-        apply<true>(b1, ev[i], c1);
+        apply(b1, ev[i], c1);
         auto t1 = Clock::now();
         lat[i] = std::uint32_t(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count());
     }
@@ -126,10 +60,10 @@ int main(int argc, char** argv) {
     // ---- throughput pass (no per-op timing)
     OrderBook b2(cfg);
     Counters c2;
-    for (const Event& e : warm_ev) apply<false>(b2, e, c2);
+    for (const Event& e : warm_ev) apply(b2, e, c2);
     c2 = Counters{};
     auto t0 = Clock::now();
-    for (const Event& e : ev) apply<false>(b2, e, c2);
+    for (const Event& e : ev) apply(b2, e, c2);
     auto t1 = Clock::now();
     double secs = std::chrono::duration<double>(t1 - t0).count();
 

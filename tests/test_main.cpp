@@ -5,12 +5,18 @@
 #include <functional>
 #include <iterator>
 #include <sstream>
+#include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "oms/order_book.hpp"
 #include "oms/pricing.hpp"
 #include "oms/simulator.hpp"
+#include "oms/spsc_queue.hpp"
+#ifdef __linux__
+#include "../bench/net_client.hpp"
+#endif
 
 using namespace oms;
 
@@ -287,6 +293,77 @@ static void market_layer() {
     std::fclose(sink);
 }
 
+static void spsc_queue() {
+    // one thread: empty, full, wrap-around
+    SpscQueue<int, 4> q;
+    int v = -1;
+    CHECK(!q.try_pop(v) && q.size() == 0);
+    for (int i = 0; i < 4; ++i) CHECK(q.try_push(i));
+    CHECK(!q.try_push(99) && q.size() == 4);
+    for (int round = 0; round < 10; ++round) {  // indices pass the mask many times
+        CHECK(q.try_pop(v) && v == round);
+        CHECK(q.try_push(round + 4));
+    }
+    for (int i = 10; i < 14; ++i) CHECK(q.try_pop(v) && v == i);
+    CHECK(!q.try_pop(v));
+    // batched pop: returns what is there, in order, never more than asked
+    int out[4] = {};
+    CHECK(q.try_pop_n(out, 4) == 0);
+    for (int i = 0; i < 3; ++i) CHECK(q.try_push(20 + i));
+    CHECK(q.try_pop_n(out, 2) == 2 && out[0] == 20 && out[1] == 21);
+    CHECK(q.try_pop_n(out, 4) == 1 && out[0] == 22 && q.size() == 0);
+
+    // two threads: every message arrives once, in order (padded and unpadded)
+    auto two_threads = [](auto& tq) {
+        constexpr std::uint32_t n = 1000000;
+        std::thread prod([&] {
+            for (std::uint32_t i = 0; i < n; ++i) while (!tq.try_push(i)) {}
+        });
+        std::uint32_t expect = 0, got[7];
+        bool in_order = true;
+        while (expect < n) {  // alternate single and batched pops
+            if (expect & 1) {
+                std::size_t k = tq.try_pop_n(got, 7);
+                for (std::size_t i = 0; i < k; ++i) in_order &= got[i] == expect++;
+            } else if (tq.try_pop(got[0])) {
+                in_order &= got[0] == expect++;
+            }
+        }
+        prod.join();
+        return in_order && tq.size() == 0;
+    };
+    auto padded = std::make_unique<SpscQueue<std::uint32_t, 256, true>>();
+    auto shared = std::make_unique<SpscQueue<std::uint32_t, 256, false>>();
+    CHECK(two_threads(*padded));
+    CHECK(two_threads(*shared));
+}
+
+#ifdef __linux__
+// Gateway over loopback with each backend: 4 connections, 3,000 orders,
+// 8 in flight per connection. Every order acknowledged in order, journal equal
+// to what was sent, book equal to a single-thread replay.
+static void net_gateway() {
+    const auto streams = oms::bench::make_wire_streams(4, 750, 3);
+    auto run = [&](oms::net::Backend be) {
+        oms::net::GatewayOptions opt;
+        opt.backend = be;
+        opt.expected_conns = 4;
+        oms::net::Gateway g(opt);
+        g.start();
+        auto r = oms::bench::run_clients(g.port(), streams, 8, 2, {}, false);
+        g.join();
+        const char* why = "";
+        CHECK(g.error().empty());
+        CHECK(r.in_order && r.acks == 3000 && g.stats().acks == 3000 && g.stats().accepts == 4);
+        CHECK(oms::bench::verify_gateway(g, streams, opt.book, &why));
+        CHECK(g.state().applied == 3000 && g.state().fills > 0);
+    };
+    run(oms::net::Backend::Epoll);
+    if (oms::net::uring_available()) run(oms::net::Backend::Uring);
+    else std::printf("  (io_uring backend not built or not available: skipped)\n");
+}
+#endif
+
 int main() {
     struct T { const char* n; void (*f)(); } tests[] = {
         {"empty_book", empty_book}, {"price_time_priority", price_time_priority},
@@ -294,7 +371,12 @@ int main() {
         {"market_orders", market_orders}, {"self_match", self_match},
         {"limits_and_rejects", limits_and_rejects}, {"pricing", pricing},
         {"market_layer", market_layer}, {"golden_streams", golden_streams},
-        {"golden_demo", golden_demo}, {"golden_session", golden_session}};
+        {"golden_demo", golden_demo}, {"golden_session", golden_session},
+        {"spsc_queue", spsc_queue},
+#ifdef __linux__
+        {"net_gateway", net_gateway},
+#endif
+    };
     for (auto& t : tests) {
         int before = g_fail;
         t.f();
