@@ -1,6 +1,31 @@
 # Options Market Simulator
 
-A C++17 limit order book for options contracts with Black-Scholes fair-value reference pricing. No dependencies beyond a C++17 compiler and CMake.
+A C++17 limit order book for options contracts with Black-Scholes fair-value reference pricing, a lock-free SPSC pipeline between gateway and matching threads, and a TCP order gateway with epoll and io_uring backends. No dependencies beyond a C++17 compiler and CMake (liburing optional).
+
+**Key results** (13th Gen Intel Core i7-13700H under WSL2, g++ 13.3.0 `-O2`; setup, method and full tables in [Benchmark](#benchmark), [Concurrency](#concurrency-lock-free-spsc-pipeline) and [Network gateway](#network-gateway-epoll-vs-io_uring)):
+
+| Measurement | Result |
+|---|---|
+| Order book latency, all ops, p50 (2M-op stream, median of 5 runs) | 129 ns (was 163 ns) |
+| Cancel p50, after profiling-led liveness-bitmap fix | 277 ns to 109 ns |
+| SPSC queue core-to-core round trip, p50 | 185 to 265 ns (mutex + `std::deque`: 0.9 to 1.2 µs) |
+| SPSC queue-only throughput, 8-byte messages | 62 to 84 M msgs/s (mutex queue: 5 to 9 M) |
+| Gateway-plus-book pipeline vs one thread, when the gateway does per-order work | 1.3 to 1.8x faster |
+| TCP gateway over loopback, 8 connections x 16 in flight | 2.8 M orders/s, every run replay-checked against a single-thread book |
+| io_uring vs epoll | about 10x fewer syscalls per order at similar throughput (TCP stack work dominates) |
+| Tests | 126 checks incl. golden fill-for-fill streams; clean under ASan + UBSan, SPSC and gateway under TSan |
+
+```mermaid
+flowchart LR
+    CL[TCP clients<br/>20-byte binary orders] --> IO[I/O thread<br/>epoll or io_uring]
+    IO -- SPSC queue --> BK[book thread<br/>oms::OrderBook]
+    BK -- SPSC queue: acks --> IO
+    IO --> CL
+    CLI[CLI and seeded demo] --> MK[Market layer<br/>contracts, option chain]
+    MK --> BK2[oms::OrderBook per contract]
+    BK2 -- fills --> TL[trade log + Black-Scholes<br/>fair value and implied vol]
+    TL --> AN[analytics: 4-panel SVG]
+```
 
 | Component | What it is |
 |---|---|
@@ -188,10 +213,6 @@ What the numbers show:
 - Market orders and self-match policies are covered by unit tests only; the original Python version had neither, so there are no golden outputs for them.
 - Benchmarks ran under WSL2 with unpinned CPU frequency on a synthetic, crossing-heavy stream; absolute numbers are noisy and not comparable to bare metal.
 - The analytics dashboard is an SVG written by the program itself, not a matplotlib figure; it shows the same four panels with a different look.
-
-## LLM usage
-
-Much of the code was written with an AI coding assistant (Claude Code). The first version (October 2026) started as a learning demo, and an early commit message describes it that way. Since then I have run it as my own project: I set the goals and performance targets, ran and checked every test and benchmark reported here, and reviewed each change before it went in.
 
 ## Files
 
